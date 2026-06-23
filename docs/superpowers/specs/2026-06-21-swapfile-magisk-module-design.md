@@ -12,6 +12,20 @@
 > dropped screen-gating/`dumpsys`, the ext4 path, and dynamic swap-priority — each
 > evidence-backed. See the "Design-review changelog" at the end.
 
+> **Implementation pivot (2026-06-23, on-device):** Live testing overturned the
+> Task A/B trigger design below. The combined-pressure + zram-saturation attach gate
+> **never fired even as lmkd killed apps** — this device's lmkd kills on
+> **thrashing + PSI** (`thrashing_limit=150`, `psi_partial_stall_ms=150`,
+> `swap_free_low_percentage=1`), not on a MemAvailable level, and the device idles
+> at ~18% free so any MemAvailable% gate is useless. **Shipped behavior:** Task A
+> attaches when `/proc/pressure/memory` `some avg10 > ATTACH_PSI` (default 10);
+> Task B detaches once `some avg10 < DETACH_PSI` (default 1) **and** RAM can absorb
+> the file — a PSI hysteresis band that also fixed an attach/detach flap. Poll is
+> **5 s, hold 2** (~10 s reaction). Single-instance is a **boot_id+PID mkdir lock**
+> (the `flock -n FD` idiom returned EBADF on Android, and a TERM-trap made the daemon
+> unkillable). `SWAP_PRIO=153`. The PSI rationale and rows below marked "(superseded)"
+> reflect the pre-test design; see the 2026-06-23 changelog entry at the end.
+
 ## Purpose
 
 A Magisk module that adds a flash-backed swapfile to an Android device and
@@ -450,3 +464,55 @@ evidence-backed:
 4. **Single anti-flap guard** — kept the ≥2-poll hold, dropped the redundant 60 s
    min-dwell (the 2-poll sustained requirement already prevents the flap it
    guarded against).
+
+## On-device test pivot (2026-06-23)
+
+Implementation + live validation on the target device forced several corrections.
+This section is authoritative where it conflicts with the pre-test design above.
+
+**Trigger redesign (the big one).** The combined-pressure + zram-saturation attach
+gate never fired even while lmkd was actively killing apps. Measured at the kill:
+combined pressure 79.4% (< 85% gate), zram 75.7% full (< 90% sub-gate). The device's
+lmkd kills on **thrashing + PSI** — verified config `ro.lmk.thrashing_limit=150`,
+`psi_partial_stall_ms=150`, `psi_complete_stall_ms=900`, `swap_free_low_percentage=1`;
+kill reason `min2x watermark breached even after kill`. And it idles at ~18%
+`MemAvailable`, so no MemAvailable% gate can distinguish idle from pressure.
+- **Task A (attach):** `read_psi` parses `/proc/pressure/memory` `some avg10`;
+  attach when `> ATTACH_PSI` (default 10). Idle-safe: PSI ≈ 0 at idle despite low
+  MemAvailable. Verified live (forced low threshold → ATTACH at `swapon -p 153`).
+- **Task B (detach):** detach when `some avg10 < DETACH_PSI` (default 1) **and**
+  (`file_used==0` or `MemAvailable·100 > 130·file_used`). The PSI band
+  [1, 10] is the hysteresis; it fixed a real flap (attach-on-low-RAM then
+  immediate detach-on-empty-file) observed with an interim MemAvailable% trigger.
+  Verified live (DETACH once PSI cleared).
+- A free-RAM% trigger was tried and rejected: this device's ~18% idle baseline
+  would keep swap on almost always.
+
+**Poll cadence:** 5 s, hold 2 (~10 s reaction), replacing 30 s. Realistic load
+(2–3 apps/min) raises PSI gradually, so swap attaches with margin; a 5 s poll
+cannot beat lmkd's 150 ms on a synthetic 10-app burst — accepted (value is
+sustained relief, not instantaneous spike-catching).
+
+**Single-instance lock rewrite:** `flock -n FD` returned `EBADF` on Android's
+toybox/busybox flock (fd-mode unsupported), so the daemon false-exited before its
+loop. Replaced with an atomic `mkdir` lock keyed by **boot_id + PID** (reclaim if
+boot_id differs — survived reboot, PID may be reused — or PID dead). **No signal
+trap:** an earlier `trap … TERM` made the daemon unkillable (handler ran, loop
+resumed) and spawned duplicates; removed.
+
+**Install-path bugs fixed (busybox vs toybox):**
+- `df` Available parsing: Magisk's busybox `df` wraps the long
+  `/dev/block/...by-name/userdata` path onto its own line → fixed-column parse read
+  empty → false "0 MB free" abort. Fixed with `df -k /data | awk 'END{print $(NF-2)}'`.
+- `swapon -p`: Magisk's busybox `swapon` lacks `FEATURE_SWAPON_PRI` (no `-p`).
+  Bare `swapon` resolves to it in module scripts. Use `/system/bin/swapon` (toybox)
+  by absolute path in both installer and daemon.
+
+**Priority:** `SWAP_PRIO=153` (was 9173) — still well above stock zram (−2), so the
+offload order holds; lowered for readability.
+
+**Verified on device:** install (pin + 2 GB alloc + smoke test), module activation
+on reboot, daemon single-instance startup, ATTACH under PSI, DETACH on clear,
+idle-safety (no attach at PSI 0.58 with default threshold). **Not yet re-verified
+after the final code:** cold-boot launch via `service.sh` of the PSI daemon, and
+the uninstall path — pending a reboot.
