@@ -35,12 +35,13 @@ log "monitor start: attach at PSI>$ATTACH_PSI (poll ${POLL}s, hold $HOLD), prio 
 hold=0
 while :; do
   PSI=$(read_psi); PSI=${PSI:-0}
+  set -- $(read_zram); ZU=${1:-0}; ZC=${2:-0}   # for the attach log line only
   if [ "$(decide_attach "$PSI")" = 1 ]; then
     hold=$((hold+1))
     if [ "$hold" -ge "$HOLD" ]; then
       if "$SWAPON" -p "$SWAP_PRIO" "$SWAPFILE"; then
         MA=$(read_meminfo | awk '{print $2}')
-        log "ATTACH psi=$PSI memavail=$MA prio=$SWAP_PRIO — monitor exiting (no detach by design)"
+        log "ATTACH psi=$PSI zram=${ZU}/${ZC} memavail=$MA prio=$SWAP_PRIO — monitor exiting (no detach by design)"
       else
         log "ATTACH_FAIL rc=$? psi=$PSI"
       fi

@@ -15,11 +15,15 @@ MEMINFO="$HERE/fixtures/meminfo_low";  ok "meminfo_low"  "$(read_meminfo)" "8000
 PSIMEM="$HERE/fixtures/psi_high"; ok "psi_high"  "$(read_psi)" "25.00"
 PSIMEM="$HERE/fixtures/psi_idle"; ok "psi_idle"  "$(read_psi)" "0.02"
 
-# decide_attach psi_avg10 -> 1/0 (attach when > ATTACH_PSI=10)
+# read_zram: echoes "zram_used zram_cap"
+SWAPS="$HERE/fixtures/swaps_zram_full"; ok "read_zram: full" "$(read_zram)" "5800000 6000000"
+SWAPS="$HERE/fixtures/swaps_none";      ok "read_zram: none" "$(read_zram)" "0 0"
+
+# decide_attach psi_avg10 -> 1/0 (attach when > ATTACH_PSI=20)
 ok "attach: psi 25"      "$(decide_attach 25.00)" "1"
 ok "attach: psi 0.02"    "$(decide_attach 0.02)" "0"
-ok "attach: psi 10 (==)" "$(decide_attach 10.00)" "0"
-ok "attach: psi 10.01"   "$(decide_attach 10.01)" "1"
+ok "attach: psi 20 (==)" "$(decide_attach 20.00)" "0"
+ok "attach: psi 20.01"   "$(decide_attach 20.01)" "1"
 
 # swap_is_on uses $SWAPS
 SWAPS="$HERE/fixtures/swaps_zram_full" ; swap_is_on ; ok "swap_is_on: present" "$?" "0"
