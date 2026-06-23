@@ -2,11 +2,12 @@
 # Tunables (overridable by caller/tests before use):
 : "${SWAPFILE:=/data/swapfile_magisk.img}"
 : "${SWAP_PRIO:=9173}"
-: "${ATTACH_PCT:=85}"     # combined-pressure threshold (Task A)
-: "${ZRAM_SAT_PCT:=90}"   # zram-saturation sub-gate (Task A)
-: "${MARGIN_PCT:=130}"    # detach RAM-headroom margin (Task B)
+: "${ATTACH_PSI:=10}"     # attach when PSI memory 'some avg10' exceeds this (Task A)
+: "${DETACH_PSI:=1}"      # detach only once 'some avg10' falls below this (Task B)
+: "${MARGIN_PCT:=130}"    # detach RAM-headroom safety margin (Task B)
 : "${MEMINFO:=/proc/meminfo}"
 : "${SWAPS:=/proc/swaps}"
+: "${PSIMEM:=/proc/pressure/memory}"
 
 # Echo "MemTotal MemAvailable" (KB).
 read_meminfo() {
@@ -25,20 +26,29 @@ read_swaps() {
   ' "$SWAPS"
 }
 
-# decide_attach RAM_used zram_used MemTotal zram_cap -> echoes 1/0
-decide_attach() {
-  awk -v ru="$1" -v zu="$2" -v mt="$3" -v zc="$4" \
-      -v ap="$ATTACH_PCT" -v sp="$ZRAM_SAT_PCT" 'BEGIN{
-    pressure = (100*(ru+zu) > ap*(mt+zc))
-    sat = (zc==0) ? 1 : (100*zu > sp*zc)
-    print (pressure && sat) ? 1 : 0
-  }'
+# Echo PSI memory 'some avg10' (float: % of last 10s with >=1 task stalled on
+# memory). Empty if PSI unavailable -> callers treat as 0.
+read_psi() {
+  awk '/^some /{for(i=1;i<=NF;i++) if($i ~ /^avg10=/){sub(/avg10=/,"",$i); print $i; exit}}' "$PSIMEM" 2>/dev/null
 }
 
-# decide_detach file_used MemAvailable -> echoes 1/0
+# decide_attach psi_avg10 -> echoes 1/0
+# Attach when memory PSI exceeds ATTACH_PSI — the thrashing/stall signal lmkd
+# itself kills on. Idle-safe: PSI ~0 at idle even when MemAvailable is low, so
+# swap engages only under genuine pressure (not this device's tight baseline).
+decide_attach() {
+  awk -v psi="$1" -v t="$ATTACH_PSI" 'BEGIN{ print (psi+0 > t) ? 1 : 0 }'
+}
+
+# decide_detach psi_avg10 file_used MemAvailable -> echoes 1/0
+# Detach only once pressure has cleared (PSI < DETACH_PSI) AND physical RAM can
+# absorb the file's resident pages (swapoff reads them back into RAM). The PSI
+# hysteresis band [DETACH_PSI, ATTACH_PSI] prevents attach/detach flapping.
 decide_detach() {
-  awk -v fu="$1" -v ma="$2" -v mp="$MARGIN_PCT" 'BEGIN{
-    print (fu==0 || 100*ma > mp*fu) ? 1 : 0
+  awk -v psi="$1" -v fu="$2" -v ma="$3" -v mp="$MARGIN_PCT" -v t="$DETACH_PSI" 'BEGIN{
+    cleared = (psi+0 < t)
+    safe = (fu==0 || 100*ma > mp*fu)
+    print (cleared && safe) ? 1 : 0
   }'
 }
 

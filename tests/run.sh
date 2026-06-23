@@ -16,16 +16,21 @@ MEMINFO="$HERE/fixtures/meminfo_low";  ok "meminfo_low"  "$(read_meminfo)" "8000
 SWAPS="$HERE/fixtures/swaps_zram_full"; ok "swaps_full" "$(read_swaps)" "6000000 5800000 1000000"
 SWAPS="$HERE/fixtures/swaps_none";      ok "swaps_none" "$(read_swaps)" "0 0 0"
 
-# decide_attach RAM_used zram_used MemTotal zram_cap -> 1/0
-ok "attach: pressure+sat"      "$(decide_attach 7000000 5800000 8000000 6000000)" "1"
-ok "attach: pressure no-sat"   "$(decide_attach 12000000 1000000 8000000 6000000)" "0"
-ok "attach: no-zram pressure"  "$(decide_attach 7200000 0 8000000 0)" "1"
-ok "attach: low pressure"      "$(decide_attach 1000000 0 8000000 0)" "0"
+# read_psi: echoes 'some avg10'
+PSIMEM="$HERE/fixtures/psi_high"; ok "psi_high"  "$(read_psi)" "25.00"
+PSIMEM="$HERE/fixtures/psi_idle"; ok "psi_idle"  "$(read_psi)" "0.02"
 
-# decide_detach file_used MemAvailable -> 1/0
-ok "detach: empty file"        "$(decide_detach 0 100000)" "1"
-ok "detach: ample headroom"    "$(decide_detach 1000000 2000000)" "1"
-ok "detach: insufficient RAM"  "$(decide_detach 2000000 1000000)" "0"
+# decide_attach psi_avg10 -> 1/0 (attach when > ATTACH_PSI=10)
+ok "attach: psi 25"            "$(decide_attach 25.00)" "1"
+ok "attach: psi 0.02"         "$(decide_attach 0.02)" "0"
+ok "attach: psi 10 (==)"      "$(decide_attach 10.00)" "0"
+ok "attach: psi 10.01"        "$(decide_attach 10.01)" "1"
+
+# decide_detach psi_avg10 file_used MemAvailable -> 1/0 (DETACH_PSI=1, MARGIN=130)
+ok "detach: cleared+safe"     "$(decide_detach 0.5 1000000 2000000)" "1"
+ok "detach: not cleared"      "$(decide_detach 5 0 2000000)" "0"
+ok "detach: cleared unsafe"   "$(decide_detach 0.5 2000000 1000000)" "0"
+ok "detach: empty cleared"    "$(decide_detach 0.2 0 100000)" "1"
 
 # swap_is_on uses $SWAPS
 SWAPS="$HERE/fixtures/swaps_zram_full" ; swap_is_on ; ok "swap_is_on: present" "$?" "0"
