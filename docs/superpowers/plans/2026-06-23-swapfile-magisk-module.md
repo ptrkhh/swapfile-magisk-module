@@ -36,7 +36,7 @@ swapfile-magisk-module/
 │   ├── module.prop.in            # template; @SIZE_LABEL@ stamped per variant
 │   ├── customize.sh              # install: pin+alloc+verify+smoke; @SIZE_MB@ stamped
 │   ├── service.sh                # boot late_start: launch daemon detached
-│   ├── swap-daemon.sh            # poll loop + state machine
+│   ├── swap-daemon.sh            # poll loop + state machine  [HISTORICAL → shipped as swap-monitor.sh, one-shot]
 │   ├── lib/
 │   │   └── swap-logic.sh         # PURE parse + decide functions (unit-tested)
 │   └── META-INF/com/google/android/

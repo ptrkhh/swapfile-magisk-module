@@ -59,6 +59,11 @@
 
 ## Purpose
 
+> **(Superseded — see FINAL SHIPPED DESIGN banner at top.** Shipped behavior:
+> attach above zram on PSI pressure, **never detach**, one-shot monitor. The
+> paragraph below describes the original dynamic attach/detach model, kept for
+> history.)**
+
 A Magisk module that adds a flash-backed swapfile to an Android device and
 attaches/detaches it dynamically based on memory pressure. The swapfile acts as
 an offload valve above zram: when combined RAM+zram pressure is high **and zram
