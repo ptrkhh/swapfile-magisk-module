@@ -1,0 +1,6 @@
+id=swapfile_magisk
+name=Swapfile (@SIZE_LABEL@)
+version=v1.0.0-@SIZE_LABEL@
+versionCode=1
+author=Patrick Hermawan
+description=Dynamic F2FS swapfile (@SIZE_LABEL@): attaches above zram under memory pressure, detaches when physical RAM frees. F2FS /data only.
