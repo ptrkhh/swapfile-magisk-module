@@ -1,7 +1,7 @@
 # lib/swap-logic.sh — pure parse + decide helpers. No swap side effects.
 # Tunables (overridable by caller/tests before use):
 : "${SWAPFILE:=/data/swapfile_magisk.img}"
-: "${SWAP_PRIO:=9173}"
+: "${SWAP_PRIO:=153}"
 : "${ATTACH_PSI:=10}"     # attach when PSI memory 'some avg10' exceeds this (Task A)
 : "${DETACH_PSI:=1}"      # detach only once 'some avg10' falls below this (Task B)
 : "${MARGIN_PCT:=130}"    # detach RAM-headroom safety margin (Task B)
