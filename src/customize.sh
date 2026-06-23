@@ -40,7 +40,10 @@ fi
 
 # 5/6. Allocate (only when (re)creating).
 if [ "$RECREATE" = 1 ]; then
-  AVAIL=$(df -k /data | awk 'NR==2{print $4}')
+  # Parse Available robustly: busybox df wraps the long /dev/block/by-name path
+  # onto its own line, so a fixed NR==2/$4 breaks. The last line always carries
+  # the numeric row; Available is the 3rd-from-last field (… Available Use% Mounted).
+  AVAIL=$(df -k /data | awk 'END{print $(NF-2)}')
   NEED=$(( (SIZE_MB + 512) * 1024 ))
   [ "$AVAIL" -ge "$NEED" ] || abort "! Not enough free space on /data (need ~$((SIZE_MB+512)) MB, have $((AVAIL/1024)) MB)"
   truncate -s 0 "$SWAPFILE"                || abort_clean "truncate failed"
