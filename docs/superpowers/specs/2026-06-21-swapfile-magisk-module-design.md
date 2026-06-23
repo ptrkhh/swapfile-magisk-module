@@ -12,19 +12,50 @@
 > dropped screen-gating/`dumpsys`, the ext4 path, and dynamic swap-priority — each
 > evidence-backed. See the "Design-review changelog" at the end.
 
-> **Implementation pivot (2026-06-23, on-device):** Live testing overturned the
-> Task A/B trigger design below. The combined-pressure + zram-saturation attach gate
-> **never fired even as lmkd killed apps** — this device's lmkd kills on
-> **thrashing + PSI** (`thrashing_limit=150`, `psi_partial_stall_ms=150`,
-> `swap_free_low_percentage=1`), not on a MemAvailable level, and the device idles
-> at ~18% free so any MemAvailable% gate is useless. **Shipped behavior:** Task A
-> attaches when `/proc/pressure/memory` `some avg10 > ATTACH_PSI` (default 10);
-> Task B detaches once `some avg10 < DETACH_PSI` (default 1) **and** RAM can absorb
-> the file — a PSI hysteresis band that also fixed an attach/detach flap. Poll is
-> **5 s, hold 2** (~10 s reaction). Single-instance is a **boot_id+PID mkdir lock**
-> (the `flock -n FD` idiom returned EBADF on Android, and a TERM-trap made the daemon
-> unkillable). `SWAP_PRIO=153`. The PSI rationale and rows below marked "(superseded)"
-> reflect the pre-test design; see the 2026-06-23 changelog entry at the end.
+> ## ⇒ FINAL SHIPPED DESIGN (2026-06-23) — authoritative; supersedes everything below
+>
+> Extensive on-device testing collapsed the design to a **one-shot "lazy offload" monitor**.
+> Everything in the original/​reviewed spec below (Task A combined-pressure gate,
+> Task B detach, free-RAM logic, periodic daemon, zram-first/overflow) is **superseded**.
+> What actually ships:
+>
+> - **Trigger = memory PSI**, not free-RAM and not combined/zram-saturation. The
+>   monitor reads `/proc/pressure/memory` `some avg10` and attaches when it exceeds
+>   **`ATTACH_PSI` (default 10)**, sustained **HOLD=2** polls at **POLL=5 s** (~10 s).
+>   Rationale: this device's lmkd kills on **thrashing + PSI**
+>   (`thrashing_limit=150`, `psi_partial_stall_ms=150`), and it idles at ~18% free,
+>   so a MemAvailable% gate is useless but PSI ≈ 0 at idle and spikes only under real
+>   pressure.
+> - **Offload, not overflow.** The file attaches **above zram** (`SWAP_PRIO=32766`,
+>   above any stock zram, below the 32767 max to avoid ties). **Proven on device:**
+>   the overflow model (file *below* zram, "zram-first") does **NOT** prevent kills —
+>   zram is RAM-backed, so filling it consumes physical RAM and lmkd's thrashing-killer
+>   fires *before* the overflow file is ever touched (observed: zram at 2.5 GB, file at
+>   0, apps killed). Only flash at high priority frees physical RAM.
+> - **No detach. Ever.** All Task-B / detach logic is **removed**. Reason: `swapoff`
+>   of a large, highest-priority file can't drain under pressure — it's the top swap
+>   target, so it *refills as fast as it drains* (observed it **grow** 1.5→1.86 GB
+>   during an uninterrupted swapoff) and pulling ~2 GB back into a tight system OOMs
+>   everything. The "reset" is a **reboot** (swap isn't persistent).
+> - **One-shot monitor.** Because we never detach, after a successful attach there is
+>   nothing left to do: the monitor **exits**. No periodic 15 s loop afterward, no
+>   re-attach logic, no battery cost — and the entire runaway-swapoff bug class is
+>   structurally impossible.
+> - **Wear stays low** despite offload: flash is untouched until the *first* sustained
+>   pressure event of a session; calm sessions never write to it. Flash is only
+>   *written* under pressure regardless, and UFS endurance (hundreds of TB) dwarfs swap
+>   traffic (GB/day).
+> - **Single-instance:** atomic `mkdir` lock keyed by **boot_id + PID** (the
+>   `flock -n FD` idiom returns EBADF on Android; a TERM signal-trap made the process
+>   unkillable). Lock released on the monitor's clean exit.
+> - **Files:** `customize.sh` (install: pin + allocate + smoke test), `service.sh`
+>   (boot: launch monitor), **`swap-monitor.sh`** (the one-shot), `lib/swap-logic.sh`
+>   (`read_psi`, `decide_attach`, `swap_is_on`, `read_meminfo`), `uninstall.sh`
+>   (timeout-bounded swapoff), `pinhelper`. No `swap-daemon.sh`.
+>
+> The sections below are retained for history (design rationale, F2FS pin mechanics,
+> install flow, busybox/toybox fixes — all still accurate). Ignore their Task A/B
+> trigger and detach details.
 
 ## Purpose
 

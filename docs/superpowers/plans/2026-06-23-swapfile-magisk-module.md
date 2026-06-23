@@ -1,5 +1,20 @@
 # Swapfile Magisk Module — Implementation Plan
 
+> **⚠ HISTORICAL (2026-06-23).** This plan built a periodic PSI daemon with dynamic
+> attach **and detach**. On-device testing then collapsed the design to a **one-shot
+> "lazy offload" monitor** — see the **FINAL SHIPPED DESIGN** banner at the top of the
+> reference spec. Key divergences from the steps below:
+> - **`swap-daemon.sh` → `swap-monitor.sh`**: a one-shot that polls PSI, attaches the
+>   file **above zram** (offload, `SWAP_PRIO=32766`) on sustained pressure, then
+>   **exits**. No periodic loop after attach.
+> - **All detach logic removed** (`decide_detach`, `read_swaps`, RAM/zram math). The
+>   reset is a reboot. Reason: swapoff of a large high-priority file can't drain under
+>   pressure (it refills/OOMs).
+> - **Trigger is PSI** (`/proc/pressure/memory some avg10 > 10`), never free-RAM or
+>   combined/zram-saturation. Overflow / zram-first was proven not to prevent kills.
+> The task list below is kept for provenance (pin helper, install flow, build, the
+> busybox/toybox fixes are all still accurate); ignore its daemon/detach specifics.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Magisk-format module that creates a pinned F2FS swapfile and runs a daemon that attaches it above zram under memory pressure and detaches it when physical RAM frees, built as 2/4/8 GB variants from one source.
