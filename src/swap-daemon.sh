@@ -4,7 +4,7 @@ MODDIR=${0%/*}
 STATEDIR=/data/adb/swapfile_magisk
 . "$MODDIR/lib/swap-logic.sh"
 
-LOCK="$STATEDIR/daemon.lock"
+LOCKD="$STATEDIR/daemon.lock.d"
 INFLIGHT="$STATEDIR/swapoff.inflight"
 LOG="$STATEDIR/daemon.log"
 LOGMAX=262144
@@ -13,19 +13,19 @@ HOLD=2
 
 mkdir -p "$STATEDIR"; chmod 700 "$STATEDIR"
 
-# Single-instance guard.
-if command -v flock >/dev/null 2>&1; then
-  exec 9>"$LOCK"
-  flock -n 9 || { echo "$(date '+%F %T') exit: lock held"; exit 0; }
-else
-  # Fallback: atomic mkdir lock with stale-PID cleanup.
-  if ! mkdir "$LOCK.d" 2>/dev/null; then
-    op=$(cat "$LOCK.d/pid" 2>/dev/null)
-    if [ -n "$op" ] && kill -0 "$op" 2>/dev/null; then echo "exit: lock held"; exit 0; fi
-    rm -rf "$LOCK.d"; mkdir "$LOCK.d" 2>/dev/null || exit 0
+# Single-instance guard via atomic mkdir (portable). The util-linux `flock -n FD`
+# idiom is unreliable on Android — toybox/busybox flock returned EBADF on the
+# inherited fd. A stale lock from a crashed daemon is reclaimed via the recorded
+# PID + kill -0 check; the trap releases it on clean exit.
+if ! mkdir "$LOCKD" 2>/dev/null; then
+  op=$(cat "$LOCKD/pid" 2>/dev/null)
+  if [ -n "$op" ] && kill -0 "$op" 2>/dev/null; then
+    echo "$(date '+%F %T') exit: another daemon (pid $op) holds the lock"; exit 0
   fi
-  echo $$ > "$LOCK.d/pid"
+  rm -rf "$LOCKD"; mkdir "$LOCKD" 2>/dev/null || { echo "exit: lock race"; exit 0; }
 fi
+echo $$ > "$LOCKD/pid"
+trap 'rm -rf "$LOCKD"' EXIT INT TERM
 
 _rotate() {
   sz=$(stat -c %s "$LOG" 2>/dev/null || echo 0)
