@@ -5,6 +5,10 @@ SWAPFILE=/data/swapfile_magisk.img
 STATEDIR=/data/adb/swapfile_magisk
 SWAP_PRIO=9173
 SIZE_MB=@SIZE_MB@
+# Magisk's busybox swapon is built WITHOUT FEATURE_SWAPON_PRI (no -p option),
+# and bare `swapon` resolves to it in the module-script PATH. Use toybox's
+# swapon by absolute path, which supports -p (required for the offload priority).
+SWAPON=/system/bin/swapon
 
 abort_clean() { ui_print "! $1"; rm -f "$SWAPFILE" 2>/dev/null; abort "  install aborted"; }
 
@@ -57,7 +61,7 @@ chmod 600 "$SWAPFILE"
 mkswap "$SWAPFILE" >/dev/null 2>&1         || abort_clean "mkswap failed"
 
 # 7. Smoke test: swapon must succeed AND honor -p.
-swapon -p "$SWAP_PRIO" "$SWAPFILE"         || abort_clean "swapon smoke test failed (no F2FS swap backport on this kernel?)"
+"$SWAPON" -p "$SWAP_PRIO" "$SWAPFILE"      || abort_clean "swapon smoke test failed (no F2FS swap backport on this kernel?)"
 PRI=$(awk -v sf="$SWAPFILE" 'NR>1 && $1==sf{print $5}' /proc/swaps)
 swapoff "$SWAPFILE" 2>/dev/null
 [ "$PRI" = "$SWAP_PRIO" ]                  || abort_clean "swapon ignored -p (got '$PRI'); busybox lacks FEATURE_SWAPON_PRI"

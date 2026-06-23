@@ -33,8 +33,12 @@ _rotate() {
 }
 log() { echo "$(date '+%F %T') $*"; _rotate; }
 
+# Magisk busybox swapon lacks FEATURE_SWAPON_PRI (no -p); bare `swapon` resolves
+# to it in the module PATH. Use toybox's by absolute path for the -p priority.
+SWAPON=/system/bin/swapon
+
 # Side-effecting swap ops; honor DRY_RUN for manual fixture testing.
-do_swapon()  { [ -n "${DRY_RUN:-}" ] && return 0; swapon -p "$SWAP_PRIO" "$SWAPFILE"; }
+do_swapon()  { [ -n "${DRY_RUN:-}" ] && return 0; "$SWAPON" -p "$SWAP_PRIO" "$SWAPFILE"; }
 do_swapoff() { [ -n "${DRY_RUN:-}" ] && return 0; timeout 60 swapoff "$SWAPFILE"; }
 
 log "START prio=$SWAP_PRIO file=$SWAPFILE poll=${POLL}s hold=$HOLD"
