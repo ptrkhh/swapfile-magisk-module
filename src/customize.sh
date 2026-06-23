@@ -3,7 +3,7 @@
 SKIPUNZIP=0
 SWAPFILE=/data/swapfile_magisk.img
 STATEDIR=/data/adb/swapfile_magisk
-SWAP_PRIO=153
+SWAP_PRIO=32766
 SIZE_MB=@SIZE_MB@
 # Magisk's busybox swapon is built WITHOUT FEATURE_SWAPON_PRI (no -p option),
 # and bare `swapon` resolves to it in the module-script PATH. Use toybox's

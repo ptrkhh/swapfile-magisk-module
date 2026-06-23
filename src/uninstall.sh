@@ -3,10 +3,12 @@
 SWAPFILE=/data/swapfile_magisk.img
 STATEDIR=/data/adb/swapfile_magisk
 
-swapoff "$SWAPFILE" 2>/dev/null
-# Only delete if no longer active — removing an active swap's dentry leaks the space.
+# Bounded swapoff: a large attached file can be slow to read back. If it doesn't
+# finish, leave the file in place (deleting an active swap leaks the space) — a
+# reboot detaches it, then the file can be removed manually.
+timeout 60 swapoff "$SWAPFILE" 2>/dev/null
 if awk -v sf="$SWAPFILE" 'NR>1 && $1==sf{a=1} END{exit a?0:1}' /proc/swaps; then
-  echo "$(date '+%F %T') UNINSTALL swapoff failed; leaving $SWAPFILE in place" >>"$STATEDIR/daemon.log"
+  echo "$(date '+%F %T') UNINSTALL: swapoff failed/busy; reboot then delete $SWAPFILE manually" >>"$STATEDIR/daemon.log"
 else
   rm -f "$SWAPFILE"
 fi
