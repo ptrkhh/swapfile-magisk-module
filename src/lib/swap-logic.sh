@@ -2,7 +2,7 @@
 # Tunables (overridable by caller/tests before use):
 : "${SWAPFILE:=/data/swapfile_magisk.img}"
 : "${SWAP_PRIO:=153}"   # well above zram (offload); below 32767 max to avoid ties
-: "${ATTACH_PSI:=20}"     # attach when PSI memory 'some avg10' exceeds this
+: "${ATTACH_PSI:=10}"     # attach when PSI memory 'some avg10' exceeds this
 : "${MEMINFO:=/proc/meminfo}"
 : "${PSIMEM:=/proc/pressure/memory}"
 : "${SWAPS:=/proc/swaps}"
