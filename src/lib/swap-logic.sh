@@ -2,7 +2,9 @@
 # Tunables (overridable by caller/tests before use):
 : "${SWAPFILE:=/data/swapfile_magisk.img}"
 : "${SWAP_PRIO:=153}"   # well above zram (offload); below 32767 max to avoid ties
-: "${ATTACH_PSI:=10}"     # attach when PSI memory 'some avg10' exceeds this
+: "${ATTACH_PSI:=20}"     # attach when PSI 'some avg10' exceeds this (burst gate)
+: "${ZRAM_PCT:=80}"       # OR zram is this % full (capacity gate, if zram exists)
+: "${RAM_PCT:=80}"        # OR physical RAM is this % full (capacity gate, no zram)
 : "${MEMINFO:=/proc/meminfo}"
 : "${PSIMEM:=/proc/pressure/memory}"
 : "${SWAPS:=/proc/swaps}"
@@ -23,13 +25,24 @@ read_zram() {
   awk 'NR>1 && $1 ~ /^\/dev\/(block\/)?zram[0-9]+$/ {u+=$4; c+=$3} END{printf "%d %d\n", u+0, c+0}' "$SWAPS"
 }
 
-# decide_attach psi_avg10 -> echoes 1/0. Attach when PSI exceeds ATTACH_PSI — the
-# thrashing/stall signal lmkd kills on. Idle-safe: PSI ~0 at idle even when
-# MemAvailable is low (this device idles ~18% free). A higher threshold lets zram
-# fill more before flash engages (less flash use); too high risks attaching after
-# lmkd starts killing. read_zram is logged at attach to help tune this.
+# Echo "zram_used zram_cap" (KB), summed over all zram devices ("0 0" if none).
+read_zram() {
+  awk 'NR>1 && $1 ~ /^\/dev\/(block\/)?zram[0-9]+$/ {u+=$4; c+=$3} END{printf "%d %d\n", u+0, c+0}' "$SWAPS"
+}
+
+# decide_attach psi zram_used zram_cap ram_used ram_total -> echoes 1/0.
+# Attach when EITHER memory PSI spikes above ATTACH_PSI (sudden thrashing — the
+# burst case lmkd kills on) OR the primary swap capacity is filling: zram >=
+# ZRAM_PCT full if zram exists, else physical RAM >= RAM_PCT full. The capacity
+# gate catches gradual fills (PSI lags there — it only spikes once zram saturates);
+# the PSI gate catches fast bursts. Whichever trips first attaches the file.
 decide_attach() {
-  awk -v psi="$1" -v t="$ATTACH_PSI" 'BEGIN{ print (psi+0 > t) ? 1 : 0 }'
+  awk -v psi="$1" -v zu="$2" -v zc="$3" -v mu="$4" -v mt="$5" \
+      -v t="$ATTACH_PSI" -v zp="$ZRAM_PCT" -v rp="$RAM_PCT" 'BEGIN{
+    psi_hi = (psi+0 > t)
+    cap_hi = (zc > 0) ? (zu*100 >= zp*zc) : (mt > 0 && mu*100 >= rp*mt)
+    print (psi_hi || cap_hi) ? 1 : 0
+  }'
 }
 
 # swap_is_on -> exit 0 if $SWAPFILE listed in $SWAPS, else 1.
