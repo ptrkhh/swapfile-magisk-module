@@ -2,7 +2,9 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-OUT="$ROOT/dist"; mkdir -p "$OUT"
+# Wipe dist first: `zip` appends to an existing archive, so stale files (e.g. a
+# removed script) would otherwise linger across rebuilds.
+OUT="$ROOT/dist"; rm -rf "$OUT"; mkdir -p "$OUT"
 
 # Compile pinhelper if not already present.
 if [ ! -f prebuilt/pinhelper ]; then
