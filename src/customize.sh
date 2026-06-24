@@ -66,6 +66,6 @@ PRI=$(awk -v sf="$SWAPFILE" 'NR>1 && $1==sf{print $5}' /proc/swaps)
 swapoff "$SWAPFILE" 2>/dev/null
 [ "$PRI" = "$SWAP_PRIO" ]                  || abort_clean "swapon ignored -p (got '$PRI'); busybox lacks FEATURE_SWAPON_PRI"
 
-# 8. State dir; leave swap OFF (daemon decides).
+# 8. State dir; leave swap OFF (the boot monitor attaches it under pressure).
 mkdir -p "$STATEDIR"; chmod 700 "$STATEDIR"
-ui_print "- Swapfile ready (${SIZE_MB} MB); daemon manages it on boot"
+ui_print "- Swapfile ready (${SIZE_MB} MB); attaches automatically under memory pressure"

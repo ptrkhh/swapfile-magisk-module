@@ -26,11 +26,6 @@ read_zram() {
   awk 'NR>1 && $1 ~ /^\/dev\/(block\/)?zram[0-9]+$/ {u+=$4; c+=$3} END{printf "%d %d\n", u+0, c+0}' "$SWAPS"
 }
 
-# Echo "zram_used zram_cap" (KB), summed over all zram devices ("0 0" if none).
-read_zram() {
-  awk 'NR>1 && $1 ~ /^\/dev\/(block\/)?zram[0-9]+$/ {u+=$4; c+=$3} END{printf "%d %d\n", u+0, c+0}' "$SWAPS"
-}
-
 # decide_attach psi zram_used zram_cap ram_used ram_total -> echoes 1/0.
 # Attach when EITHER memory PSI spikes above ATTACH_PSI (sudden thrashing — the
 # burst case lmkd kills on) OR the primary swap capacity is filling: zram >=

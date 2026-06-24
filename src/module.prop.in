@@ -3,4 +3,4 @@ name=Swapfile (@SIZE_LABEL@)
 version=v1.0.0-@SIZE_LABEL@
 versionCode=1
 author=Patrick Hermawan
-description=F2FS swapfile (@SIZE_LABEL@): on first sustained memory pressure (PSI) it attaches above zram to free physical RAM and stop lmkd kills, then stays for the session (reboot resets). F2FS /data only.
+description=F2FS swapfile (@SIZE_LABEL@): attaches above zram once zram fills (or memory PSI spikes) to free physical RAM and stop lmkd kills, then stays for the session (reboot resets). F2FS /data only.

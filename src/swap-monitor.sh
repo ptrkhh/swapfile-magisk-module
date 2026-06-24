@@ -9,7 +9,7 @@ STATEDIR=/data/adb/swapfile_magisk
 . "$MODDIR/lib/swap-logic.sh"
 
 LOCKD="$STATEDIR/monitor.lock.d"
-LOG="$STATEDIR/daemon.log"
+LOG="$STATEDIR/monitor.log"
 POLL=5
 HOLD=2
 SWAPON=/system/bin/swapon   # toybox: Magisk busybox swapon lacks -p
@@ -31,7 +31,7 @@ echo "$BOOTID" > "$LOCKD/bootid"; echo $$ > "$LOCKD/pid"
 # Already attached (e.g. relaunch after a prior attach this boot)? Nothing to do.
 if swap_is_on; then log "monitor: swap already on; exit"; rm -rf "$LOCKD"; exit 0; fi
 
-log "monitor start: attach at PSI>$ATTACH_PSI (poll ${POLL}s, hold $HOLD), prio $SWAP_PRIO"
+log "monitor start: attach at PSI>$ATTACH_PSI OR zram>=${ZRAM_PCT}% (poll ${POLL}s, hold $HOLD), prio $SWAP_PRIO"
 hold=0
 while :; do
   PSI=$(read_psi); PSI=${PSI:-0}
