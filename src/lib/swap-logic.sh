@@ -2,7 +2,8 @@
 # Tunables (overridable by caller/tests before use):
 : "${SWAPFILE:=/data/swapfile_magisk.img}"
 : "${SWAP_PRIO:=153}"   # well above zram (offload); below 32767 max to avoid ties
-: "${ATTACH_PSI:=20}"     # attach when PSI 'some avg10' exceeds this (burst gate)
+: "${ATTACH_PSI:=60}"     # attach when PSI 'some avg10' exceeds this (rarely reached,
+                          # measured peak ~44 — effectively makes zram% the trigger)
 : "${ZRAM_PCT:=80}"       # OR zram is this % full (capacity gate, if zram exists)
 : "${RAM_PCT:=80}"        # OR physical RAM is this % full (capacity gate, no zram)
 : "${MEMINFO:=/proc/meminfo}"

@@ -25,7 +25,7 @@ SWAPS="$HERE/fixtures/swaps_none";      ok "read_zram: none" "$(read_zram)" "0 0
 
 # decide_attach psi zram_used zram_cap ram_used ram_total -> 1/0
 # (ATTACH_PSI=20, ZRAM_PCT=80, RAM_PCT=80)
-ok "attach: psi spike"        "$(decide_attach 25 1000000 6000000 1000000 8000000)" "1"
+ok "attach: psi spike"        "$(decide_attach 65 1000000 6000000 1000000 8000000)" "1"
 ok "attach: zram 80%"         "$(decide_attach 5 4800000 6000000 1000000 8000000)" "1"
 ok "attach: zram 79%"         "$(decide_attach 5 4700000 6000000 1000000 8000000)" "0"
 ok "attach: no-zram RAM 80%"  "$(decide_attach 5 0 0 6400000 8000000)" "1"
